@@ -28,4 +28,4 @@ We publicly showed SRT (Secure Reliable Transport) the first time at IBC 2013, w
 
 Since then, we added SRT to all our products, enabling us to send high quality, low latency video from and to any endpoint, including our mobile applications. Of course there were improvements to be made and the protocol matured on the way. Until NAB 2017, where we announced that SRT is now Open Source.
 
-- Marc
+Marc
