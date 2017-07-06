@@ -5,6 +5,11 @@ At some point we were getting questioned whether it would be possible to achieve
 
 After evaluating the pros and cons of different third party solutions, we found that none satisfied all our requirements. Particularly the lack of insight into the underlying technology drove us to the decision to develop our own solution, which we then could deeply integrate into products. That way, it would become the "glue" that enables us to transmit streams between all our different products, locally or across far distances, while maintaining our low latency proposition.
 
+There were a few of possible choices to consider:
+- The TCP based approach. Problem for live streaming: Network congestion, too slow packet loss recovery.
+- The UDP based Approach. General problem: Packet loss, jitter, packet re-ordering, delay
+- Reliable UDP. Adds framing and selective retransmit.
+
 Having had a history with UDT for data transmission, I remembered it's packet loss recovery abilities and just started playing with it. Though not designed for live streaming at all, it kind of worked when using really big buffers. I handed it over to one of our extremely talented networking guys in the embedded software team (thanks, Jean!) and asked him whether he'd be able to make this a low latency live streaming solution. I didn't hear anything back for quite a while and had almost lost my hope, when he contacted me to tell me he had to rewrite the whole packet retransmission functionality in order to be able to react to packet loss immediately when it happens and that he added an encryption protocol, which he had specified and implemented for other use cases before. Nice :-)
 
 We started testing sending low latency live streams back and forth between Germany and Montreal and it worked! However, we didn't get the latency down to a level we had hoped to achieve. The problem we faced turned out to be timing related (as always in media ...).
@@ -19,7 +24,7 @@ The solution was to capture the network packet timing on the sender side, embed 
 The result is a happy decoder:
 <after>
 
-We publicly showed SRT the first time at IBC 2013, where we sent an HEVC encoded (yes, before there was a ratified standard) live stream from a hotel suite outside the exhibition onto the show floor, using the network provided by the RAI. Everybody who was at such a show before knows how bad these networks can get. And the network was bad. So bad that we expected the whole demo to fall apart, having pulled the first trial version of SRT directly from the labs. The excitement was huge, when we realized that the transmission still worked fine!
+We publicly showed SRT (Secure Reliable Transport) the first time at IBC 2013, where we sent an HEVC encoded (yes, before there was a ratified standard) live stream from a hotel suite outside the exhibition onto the show floor, using the network provided by the RAI. Everybody who was at such a show before knows how bad these networks can get. And the network was bad. So bad that we expected the whole demo to fall apart, having pulled the first trial version of SRT directly from the labs. The excitement was huge, when we realized that the transmission still worked fine!
 
 Since then, we added SRT to all our products, enabling us to send high quality, low latency video from and to any endpoint, including our mobile applications. Of course there were improvements to be made and the protocol matured on the way. Until NAB 2017, where we announced that SRT is now Open Source.
 
