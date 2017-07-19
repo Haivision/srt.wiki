@@ -1,5 +1,4 @@
-Welcome to the srt wiki!
+# Welcome to the SRT wiki!
 
-_This page is a stub. You can help SRT Alliance by expanding it._
-
-_There's likely some work on the Wiki going on, so new content is expected to be visible soon._
+### Articles:
+* [Why did we create SRT and what is the difference between SRT and UDT?](/Haivision/srt/wiki/Why-did-we-create-SRT-and-what-is-the-difference-between-SRT-and-UDT%3F)
