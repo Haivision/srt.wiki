@@ -15,8 +15,8 @@ The general usage is the following:
 
 The following medium types are handled by stransmit:
 
-- SRT - use SRT for reading or writing, in listener or caller mode, with possibly additional parameters
-- UDP - read or write the given UDP address
+- SRT - use SRT for reading or writing, in listener, caller or rendezvous mode, with possibly additional parameters
+- UDP - read or write the given UDP address (also multicast)
 - Local file - read or store the stream into the file
 - Process's pipeline - use the process's *stdin* and *stdout* standard streams
 
@@ -36,8 +36,11 @@ Special options for particular medium may be specified in **PARAM\...**
 items. All options are medium-specific, although some options may be the
 same for multiple media.
 
-Medium: FILE
-------------
+Note also that the *host* part is always tried to be resolved as a name,
+if its form is not directly the IPv4 address.
+
+Medium: FILE (including standard process pipes)
+-----------------------------------------------
 
 The general syntax is: **file:///global/path/to/the/file**. No
 parameters in the URL are extracted. There's one (non-standard!)
@@ -61,21 +64,18 @@ specify the local port, e.g.:
 
     udp://5555
 
-You can also specify the host in order to specify the network device for
-listening. The host has otherwise no other purpose. If you skip 'host'
-for \<output-uri\>, it will default to 0.0.0.0.
-
 UDP handles two parameters: **iptos** and **ipttl**. See IP protocol
 documentation for details.
 
-For UDP, there's also multicast supported. For output, simply specify
-the multicast address. For input you need extra @ character before the
-HOST part of the URI to specify that it's the address of a multicast
-group and the application needs to subscribe to it first.
+For a single host IP address (unicast):
+* **reading**: The *host* part or **adapter** parameter can specify the adapter. The *port* part is mandatory.
+* **writing**: Both *host* and *port* are mandatory. The **adapter** parameter is of no use.
 
-You might want to specify also the adapter for the multicast group,
-should your device have more than one. For that you can use
-the **adapter** parameter in the URI.
+If you use multicast IP address:
+* For reading, need extra `@` character before the *host* part so that the application subscribes to the multicast group before reading
+* The *host* part designates the multicast group (also as a resolvable name)
+* The *port* designates the port in the multicast group
+* The **adapter** parameter can be used to specify the adapter through which the given multicast group can be reached
 
 Medium: SRT
 -----------
@@ -85,82 +85,74 @@ both these cases it can work in both listener and caller mode. SRT also
 handles several parameters special way, in addition to standard SRT
 options that can be set through the parameters:
 
-    srt://HOST:PORT?PARAM1=VALUE&PARAM2=VALUE\...
+    srt://HOST:PORT?PARAM1=VALUE&PARAM2=VALUE...
 
 SRT can be connected using one of three connection modes:
 
 - **caller**: the "agent" (this application) sends the connection request to the peer, which must be **listener**, and this way it initiates the connection.
-- **listener**: the "agent" waits for being contacted by any **caller** and potentially multiple callers can be handled.
-- **rendezvous: **A one-to-one only connection where both parties are equivalent and both connect to one another simultaneously. Whoever happened to start first (or have been allowed through the firewall) is meant to have initiated the connection.
+- **listener**: the "agent" waits for being contacted by any peer **caller** (note that a listener can accept multiple callers, but *stransmit* does not support it).
+- **rendezvous**: A one-to-one only connection where both parties are equivalent and both connect to one another simultaneously. Whoever happened to start first (or succeeded to punch through the firewall) is meant to have initiated the connection.
 
 This mode can be specified explicitly using the **mode** parameter. When it's not specified, then it is "deduced" the following way:
 
-- **srt://:1234** - the *port* is specified (1234), but *host* is empty. This assumes **listener** mode. Adapter defaults to 0.0.0.0, can be overridden by **adapter** parameter.
-- **srt://remote.host.com:1234** - both *host* ***and*** *port* are specified. This assumes **caller** mode.
+- `srt://:1234` - the *port* is specified (1234), but *host* is empty. This assumes **listener** mode.
+- `srt://remote.host.com:1234` - both *host* ***and*** *port* are specified. This assumes **caller** mode.
 
 The **rendezvous** mode is not deduced and it has to be specified
 explicitly. Note also special cases of the **host** and **port** parts
 specified in the URI:
 
-- **CALLER**: the *host* and *port *parts are mandatory and specify the remote host and port to be contacted.
-    -   The **port** parameter can be used to enforce the local outgoing port (**not to be confused **with remote port!).
+- **CALLER**: the *host* and *port* parts are mandatory and specify the remote host and port to be contacted.
+    -   The **port** parameter can be used to enforce the local outgoing port (**not to be confused** with remote port!).
     -   The **adapter** parameter is not used.
 - **LISTENER**: the *port* part is mandatory and it specifies the local listening port.
     -   The **adapter** parameter can be used to specify the adapter.
     -   The *host* part, if specified, can be also used to set the adapter - although in this case **mode=listener** must be set explicitly.
     -   The **port** parameter is not used.
 - **RENDEZVOUS**: the *host* and *port* parts are mandatory.
-    -   The *host *part specifies the remote host to contact.
+    -   The *host* part specifies the remote host to contact.
     -   The *port* part specifies **both local and remote port**. Note that the local port is this way both listening port and outgoing port.
     -   The **adapter** parameter can be used to specify the adapter.
     -   The **port** parameter is not used.
 
-Some parameters handled for SRT medium are specific, all others are socket options. The following parameters are available:
+Some parameters handled for SRT medium are specific, all others are socket options. The following parameters are handled special way by *stransmit*:
 
 - **mode**: enforce caller, listener or rendezvous mode
 - **port**: encorce the **outgoing** port (the port number that will be set in the UDP packet as a source port when sent from this host). This can be used only in **caller mode**.
 - **blocking**: sets the `SRTO_RCVSYN` for input medium or `SRTO_SNDSYN` for output medium
 - **timeout**: sets `SRTO_RCVTIMEO` for input medium or `SRTO_SNDTIMEO` for output medium
 - **adapter**: sets the adapter for listening in *listener* or *rendezvous *mode
+
+All other parameters are SRT socket options. Here are some most characteristic options:
+
 - **latency**: Sets the maximum accepted transmission latency and should by >= 2.5 times the RTT (default: 120ms).
 - **passphrase**: Sets the password for the encrypted transmission.
 - **pbkeylen**:  Crypto key len in bytes {16,24,32} Default: 16 (128-bit)
 - **tlpktdrop**: Whether to drop packets that are not delivered on time. Default is on.
 - **conntimeo**: Connection timeout (in ms). Caller default: 3000, rendezvous (x 10)
 
-Note that not all possible socket options are mentioned here. For
-parameters that are socket options, their names are usually simple -
-this is the lowercase name of the SRT option without the `SRTO_` prefix.
-For example, `SRTO_PASSPHRASE` can be set using
-a **passphrase** parameter. For supported options please take a look
-into the source code and find the `srt_options` global variable
-(located in `common/socketoptions.hpp` file).
+For the complete list of options, please refer to the SRT header file `srt.h` and search for `SRT_SOCKOPT` enum type. Please note that the set of available options may be version dependent. All options are available under the lowercase name of the option without the `SRTO_` prefix. For example, `SRTO_PASSPHRASE` can be set using
+a **passphrase** parameter. The mapping table `srt_options` can be found in `common/socketoptions.hpp` file.
 
 Important thing about the options (which holds true also for options for
 TCP and UDP, even though it's not described anywhere explicitly) is
 that there are two categories of options:
 
-- PRE options: these options must be set to the socket prior to connecting and they cannot be altered after the connection is made. A PRE option set to a listening socket will be also set to the socket returned by *srt\_accept().*
+- PRE options: these options must be set to the socket prior to connecting and they cannot be altered after the connection is made. A PRE option set to a listening socket will be also derived by the socket returned by `srt_accept()`.
 - POST options: these options can be set to a socket at any time. The option set to a listening socket will not be set to an accepted socket.
 
 You don't have to worry about that actually - the application is aware
 of this and it sets these options at appropriate time.
 
-Note also that **blocking **option is here only for testing. Normally
-the blocking mode is used only when you have an event-driven application
-and your application needs to wait for multiple sockets to get a signal,
-of which SRT socket is only one of them. The *stransmit* application
-obviously isn't defined this way, so in practice the result of using
-the blocking mode is that it uses polling on exactly one socket with
-infinite timeout - so it's theoretically using non-blocking mode for
-reading and writing, but still does blocking on *srt\_epoll\_wait*()
-call.
+Note also that **blocking **option has no practical use for users.
+Normally the non-blocking mode is used only when you have an event-driven application that needs a common
+signal bar for multiple event sources, or you prefer fibers to threads, when working with multiple SRT sockets in one application. The *stransmit* application isn't defined this way. This makes that the practical result of non-blocking mode here is that it uses polling on exactly one socket with infinite timeout. Every reading and writing operation will then return always without blocking, but when they report the "again" situation the application will stall on `srt_epoll_wait()` call. This option then exists for the testing purposes, as well as educational, to serve as an example of how your application should use the blocking mode.
+
 
 Command-line Options
 --------------------
 
-The following options are available. Note that some may affect
-specifically only selected type of medium.
+The following options are available. Note that some may affect specifically only selected type of medium.
 
 Options usually have values and they are set using **colon**: for
 example, **-t:60**. Alternatively you can also separate them by a space,
