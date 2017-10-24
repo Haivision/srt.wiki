@@ -1,7 +1,5 @@
-(NOTE: This is a draft version, the document may contain errors.)
-
-General purpose
----------------
+Stransmit
+---------
 
 The *stransmit* tool is a universal data transport tool, which's
 intention is to transport data between SRT and other medium.
@@ -29,12 +27,12 @@ Mind that the URI has a standard syntax:
 
 If you specify only the path (no **://** specified), then the scheme
 defaults to **file**. The path can be also specified as relative this
-way. Note also that empty host defaults to 0.0.0.0, and if **://** is
-followed by a numeric value, then it's interpreted as PORT.
+way. Note also that empty host (`scheme://:PORT`) defaults to 0.0.0.0,
+and an empty port (when there's no `:PORT` part) defaults to port number 0.
 
-Special options for particular medium may be specified in **PARAM\...**
-items. All options are medium-specific, although some options may be the
-same for multiple media.
+Special options for particular medium may be specified in **PARAM...**
+items. All options are medium-specific, although there may happen some
+options common for multiple media types.
 
 Note also that the *host* part is always tried to be resolved as a name,
 if its form is not directly the IPv4 address.
@@ -42,7 +40,7 @@ if its form is not directly the IPv4 address.
 Medium: FILE (including standard process pipes)
 -----------------------------------------------
 
-The general syntax is: **file:///global/path/to/the/file**. No
+The general syntax is: `file:///global/path/to/the/file`. No
 parameters in the URL are extracted. There's one (non-standard!)
 special case, though:
 
@@ -62,7 +60,7 @@ UDP can only be used in listening mode for reading, and in calling mode
 for writing. Therefore, when UDP is your \<input-uri\>, you usually
 specify the local port, e.g.:
 
-    udp://5555
+    udp://:5555
 
 UDP handles two parameters: **iptos** and **ipttl**. See IP protocol
 documentation for details.
@@ -81,8 +79,8 @@ Medium: SRT
 -----------
 
 Most important about SRT is that it can be either input or output and in
-both these cases it can work in both listener and caller mode. SRT also
-handles several parameters special way, in addition to standard SRT
+both these cases it can work in listener, caller and rendezvous mode. SRT
+also handles several parameters special way, in addition to standard SRT
 options that can be set through the parameters:
 
     srt://HOST:PORT?PARAM1=VALUE&PARAM2=VALUE...
@@ -90,7 +88,7 @@ options that can be set through the parameters:
 SRT can be connected using one of three connection modes:
 
 - **caller**: the "agent" (this application) sends the connection request to the peer, which must be **listener**, and this way it initiates the connection.
-- **listener**: the "agent" waits for being contacted by any peer **caller** (note that a listener can accept multiple callers, but *stransmit* does not support it).
+- **listener**: the "agent" waits for being contacted by any peer **caller** (note that a listener can accept multiple callers, but *stransmit* does not use this possibility - after the first connected one, it no longer accepts new connections).
 - **rendezvous**: A one-to-one only connection where both parties are equivalent and both connect to one another simultaneously. Whoever happened to start first (or succeeded to punch through the firewall) is meant to have initiated the connection.
 
 This mode can be specified explicitly using the **mode** parameter. When it's not specified, then it is "deduced" the following way:
@@ -121,11 +119,11 @@ Some parameters handled for SRT medium are specific, all others are socket optio
 - **port**: encorce the **outgoing** port (the port number that will be set in the UDP packet as a source port when sent from this host). This can be used only in **caller mode**.
 - **blocking**: sets the `SRTO_RCVSYN` for input medium or `SRTO_SNDSYN` for output medium
 - **timeout**: sets `SRTO_RCVTIMEO` for input medium or `SRTO_SNDTIMEO` for output medium
-- **adapter**: sets the adapter for listening in *listener* or *rendezvous *mode
+- **adapter**: sets the adapter for listening in *listener* or *rendezvous* mode
 
 All other parameters are SRT socket options. Here are some most characteristic options:
 
-- **latency**: Sets the maximum accepted transmission latency and should by >= 2.5 times the RTT (default: 120ms).
+- **latency**: Sets the maximum accepted transmission latency and should by >= 2.5 times the RTT (default: 120ms; when both parties set different values, the maximum of the two is used for both)
 - **passphrase**: Sets the password for the encrypted transmission.
 - **pbkeylen**:  Crypto key len in bytes {16,24,32} Default: 16 (128-bit)
 - **tlpktdrop**: Whether to drop packets that are not delivered on time. Default is on.
@@ -139,14 +137,14 @@ TCP and UDP, even though it's not described anywhere explicitly) is
 that there are two categories of options:
 
 - PRE options: these options must be set to the socket prior to connecting and they cannot be altered after the connection is made. A PRE option set to a listening socket will be also derived by the socket returned by `srt_accept()`.
-- POST options: these options can be set to a socket at any time. The option set to a listening socket will not be set to an accepted socket.
+- POST options: these options can be set to a socket at any time. The option set to a listening socket will not be derived by an accepted socket.
 
 You don't have to worry about that actually - the application is aware
 of this and it sets these options at appropriate time.
 
-Note also that **blocking **option has no practical use for users.
+Note also that **blocking** option has no practical use for users.
 Normally the non-blocking mode is used only when you have an event-driven application that needs a common
-signal bar for multiple event sources, or you prefer fibers to threads, when working with multiple SRT sockets in one application. The *stransmit* application isn't defined this way. This makes that the practical result of non-blocking mode here is that it uses polling on exactly one socket with infinite timeout. Every reading and writing operation will then return always without blocking, but when they report the "again" situation the application will stall on `srt_epoll_wait()` call. This option then exists for the testing purposes, as well as educational, to serve as an example of how your application should use the blocking mode.
+signal bar for multiple event sources, or you prefer fibers to threads, when working with multiple SRT sockets in one application. The *stransmit* application isn't defined this way. This makes that the practical result of non-blocking mode here is that it uses polling on exactly one socket with infinite timeout. Every reading and writing operation will then return always without blocking, but when they report the "again" situation the application will stall on `srt_epoll_wait()` call. This option then exists for the testing purposes, as well as educational, to serve as an example of how your application should use the non-blocking mode.
 
 
 Command-line Options
@@ -159,15 +157,15 @@ example, **-t:60**. Alternatively you can also separate them by a space,
 but this space must be part of the parameter and not extracted by a
 shell (using quotes or backslash).
 
-- **-timeout, -t, -to** - Sets the timeout for any activity from any medium (in seconds). Default is 30. Use -1 for infinite (that is, turn this mechanism off). The mechanism is such that the SIGALRM is set up to be called after the given time and it's reset after every reading succeeded. The alarm will break the application. **Notes:**
-    - The alarm is set up after the reading loop has started. This means that it starts immediately upon connection succeeded in caller or rendezvous mode, but for listener it won't be effective until the connection is made. 
+- **-timeout, -t, -to** - Sets the timeout for any activity from any medium (in seconds). Default is 30. Use -1 for infinite (that is, turn this mechanism off). The mechanism is such that the SIGALRM is set up to be called after the given time and it's reset after every reading succeeded. When the alarm expires due to no reading activity in defined time, it will break the application. **Notes:**
+    - The alarm is set up after the reading loop has started, **not when the application has started**. That is, a caller will still wait the standard timeout to connect, and a listener may wait infinitely until some peer connects; only after the connection is established is the alarm counting started. 
     - **The timeout mechanism doesn't work on Windows at all.** It behaves as if the timeout was set to **-1** and it's not modifiable.
 - **-chunk, -c** - use given size of the buffer. When 0, it uses default 1316, which is the maximum size for a single SRT sending call
-- **-bandwidth, -bitrate, -b **- slow down sending to not send more data than given bandwidth (in bits per second)
+- **-bandwidth, -bitrate, -b **- slow down sending to not send more data than given bandwidth (in bits per second). Note that it has nothing to do with SRT-controlled bandwidth; rather a possibility to have a "live-alike" reading speed from an infinite-speed input source (such as file). Better to think of it as for "testing purposes" because the real live transmission requires its speed synchronized with TS timestamps and `stransmit` has no ability to interpret them.
 - **-verbose, -v** - display additional information on the standard output. Note that it's not allowed to be combined with output specified as **file://con**
 - **-bandwidth-report, -bitrate-report, -report, -r** - Throw periodic bandwidth reports on the standard output. The value is the number of sending events between reports.
 - **-crash, -k** - Force the program to "crash" (terminate abnormally with core dump) when a problem occurred (even such as connection got broken). This is useful only for developers.
-- **-loglevel** - lowest logging level for SRT, one of: *fatal, error, warning, note, debug*** **(default: *error*)
-- **-logfa **- selected FAs in SRT to be logged (default: all is enabled, that is, you can filter out only wanted FA using this option)
-- **-ttl, -max-loss-delay** - use `SRTO_LOSSMAXTTL` option for all SRT medium (applies delayed sending of loss report, if UDP packet reordering is detected)
+- **-loglevel** - lowest logging level for SRT, one of: *fatal, error, warning, note, debug* (default: *error*)
+- **-logfa** - selected FAs in SRT to be logged (default: all is enabled, that is, you can filter out log messages comong from only wanted FAs using this option)
+- **-ttl, -max-loss-delay** - use `SRTO_LOSSMAXTTL` option for all SRT medium (applies delayed sending of loss report, if UDP packet reordering is detected, in the number of packets to be received after the lost one before reporting a loss; the real "reorder tolerance" value is controlled internally, starts from 0, and grows only upon detected packet reordering; this option only defines its maximum value; the sensible value is 10)
 - **-stats-report-frequency, -stats, -s** - how often the statistics for SRT should be displayed (frequency specified like with -r option)
